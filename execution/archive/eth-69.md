@@ -1,7 +1,11 @@
+---
+status: legacy
+---
+
 # Ethereum Wire Protocol (ETH)
 
 'eth' is a protocol on the [RLPx] transport that facilitates exchange of Ethereum
-blockchain information between peers. The current protocol version is **eth/72**. See end
+blockchain information between peers. The current protocol version is **eth/69**. See end
 of document for a list of changes in past protocol versions.
 
 ### Basic Operation
@@ -123,54 +127,6 @@ of it (either because it was previously sent or because it was informed from thi
 originally). This is usually achieved by remembering a set of transaction hashes recently
 relayed by the peer.
 
-### Blob Transaction and Cell Exchange
-
-This section describes node behaviors that apply to blob transactions.
-
-A blob transaction contains one or more 128 KiB fixed-size objects called blob. Blobs can
-be split into cells using the erasure code defined in [EIP-7594]. The size of a cell is
-currently defined as 2 KiB and each blob consists of 128 cells encoded with a 1/2 
-code rate. A cell is identified within the erasure-coded blob by its index. Protocol
-messages index cells at the transaction level. Such an index refers to the corresponding
-cell of each blob in the given transaction. This is similar to (but not to be confused with)
-the notion of column in [EIP-7594].
-
-Blob transactions also include metadata such as proofs and commitments required to verify 
-whether a cell belongs to the blob data.
-
-- Commitment: A cryptographic value bound to a blob, serving as the reference against 
-which each cell is verified.
-
-- Proof: A cell-specific value proving that the commitment opens to the corresponding 
-cell, used together with the commitment for cell verification.
-
-Blob transaction exchange is initiated by the [NewPooledTransactionHashes] message. 
-In this message, the peer also announces its cell availability through the `cells` field. 
-Each set bit indicates that the peer holds the corresponding cell for every blob in the 
-announced transactions.
-
-Responses to [GetPooledTransactions] for blob transactions include the traditional
-transaction payload and blob metadata. The blob data itself can be obtained only by
-[GetCells]. Upon receiving the [NewPooledTransactionHashes] message with new blob
-transaction hashes, the node begins fetching their cells. For each transaction, it first
-makes a probabilistic decision between two strategies.
-
-With probability $p$, the node fetches the full blobs. It requests them using the
-[GetCells] message, setting more than half of the total cell indices to 1 in the cells
-field.  Here $p$ is a local parameter greater than or equal to `MIN_P`.
-
-Otherwise, the node fetches only its custody cells, the cells whose indices belong to the
-custody index set of the associated consensus node ID. It requests them using the
-[GetCells] message from peers that announced overlapping availability, but only after
-observing `AVAILABILITY_THRESHOLD` distinct full-availability announcements.
-
-#### Constants
-
-| Name                     | Value | Note                                                                            |
-|--------------------------|-------|---------------------------------------------------------------------------------|
-| `MIN_P`                  | 0.15  | Minimum recommended probability to fetch the full blobs for a given transaction |
-| `AVAILABILITY_THRESHOLD` | 2     | Minimum number of peers required to confirm blob availability                   |
-
 ### Transaction Encoding and Validity
 
 Transaction objects exchanged by peers have one of two encodings. In definitions across
@@ -258,7 +214,6 @@ Ethereum block headers are encoded as follows:
         excess-blob-gas: P,
         parent-beacon-root: B_32,
         requests-hash: B_32,
-        block-access-list-hash: B_32,
     ]
 
 In certain protocol messages, the transaction and ommer lists are relayed together as a
@@ -295,9 +250,6 @@ headers are processed in sequence during chain synchronization, the following ru
   added by [EIP-4844] and [EIP-4788].
 - `requests-hash` must be present in headers after the Prague fork, and absent for
   earlier blocks. This rule was added by [EIP-7685].
-- `block-access-list-hash` must be present in headers after the [Amsterdam fork], and
-  absent for earlier blocks. This rule was added by [EIP-7928]. The hash is computed as
-  `keccak256(rlp.encode(block_access_list))`.
 
 For complete blocks, we distinguish between the validity of the block's EVM state
 transition, and the (weaker) 'data validity' of the block. The definition of state
@@ -312,8 +264,8 @@ disconnect peers sending invalid blocks.
   the block's number. This means that, in addition to the transaction validation rules
   given earlier, validating whether the `tx-type` is permitted at the block number is
   required, and validation of transaction gas must take the block number into account.
-- The `gas-limit` of each transaction must not exceed the `gas-limit` of the block.
-  Their sum may exceed it, since a transaction only has to fit in the gas that remains.
+- The sum of the `gas-limit`s of all transactions must not exceed the `gas-limit` of the
+  block.
 - The `transactions` of the block must be verified against the `txs-root` by computing and
   comparing the merkle trie hash of the transactions list.
 - The `withdrawals` of block body must be verified against the `withdrawals-root` by
@@ -355,39 +307,6 @@ and their bloom filters have to be recomputed.
 
 Since the valid list of receipts is determined by the EVM state transition, it is not
 necessary to define any further validity rules for receipts in this specification.
-
-### Block Access List Encoding
-
-Block Access Lists (BALs) record all accounts and storage locations accessed during block
-execution, along with their post-execution values. BALs are not included in the block body
-but can be requested separately via the [GetBlockAccessLists] message.
-
-The BAL is RLP-encoded as a list of account changes, sorted lexicographically by address:
-
-    block-access-list = [account-changes₁, account-changes₂, ...]
-
-    account-changes = [
-        address: B_20,
-        storage-changes: [[slot: B_32, [[block-access-index: P, value: B_32], ...]], ...],
-        storage-reads: [slot₁: B_32, slot₂: B_32, ...],
-        balance-changes: [[block-access-index: P, balance: P], ...],
-        nonce-changes: [[block-access-index: P, nonce: P], ...],
-        code-changes: [[block-access-index: P, code: B], ...],
-    ]
-
-`storage-changes` must be sorted lexicographically by slot. Changes within each slot must
-be sorted by `block-access-index` ascending. `storage-reads` must be sorted
-lexicographically by slot.
-
-Where `block-access-index` indicates when the change occurred:
-
-- `0` for pre-execution system contract calls
-- `1...n` for transactions (in block order)
-- `n+1` for post-execution system contract calls and withdrawals
-
-When a BAL is received, it must be validated by computing `keccak256(rlp.encode(bal))` and
-comparing against the `block-access-list-hash` in the corresponding block header. For
-complete BAL generation rules, see [EIP-7928].
 
 ## Protocol Messages
 
@@ -443,10 +362,6 @@ hashes through NewBlockHashes) is considered bad form, and may reduce the reputa
 the sending node. Including hashes that the sending node later refuses to honour with a
 proceeding [GetBlockHeaders] message is considered bad form, and may reduce the reputation
 of the sending node.
-
-This message is deprecated since [The Merge]. Per [EIP-3675], nodes should no longer send
-it on PoS networks and must discard it when it is received. Peers that keep sending it
-should be disconnected.
 
 ### Transactions (0x02)
 
@@ -505,17 +420,13 @@ Specify a single complete block that the peer should know about. `td` is the tot
 difficulty of the block, i.e. the sum of all block difficulties up to and including this
 block.
 
-This message is deprecated since [The Merge]. Per [EIP-3675], nodes should no longer send
-it on PoS networks and must discard it when it is received. Peers that keep sending it
-should be disconnected.
-
 ### NewPooledTransactionHashes (0x08)
 
-`[txtypes: B, [txsize₁: P, txsize₂: P, ...], [txhash₁: B_32, txhash₂: B_32, ...], cells: B_16]`
+`[txtypes: B, [txsize₁: P, txsize₂: P, ...], [txhash₁: B_32, txhash₂: B_32, ...]]`
 
 This message announces one or more transactions that have appeared in the network and
 which have not yet been included in a block. The message payload describes a list of of
-transactions, but note that it is encoded as four separate elements.
+transactions, but note that it is encoded as three separate elements.
 
 The `txtypes` element is a byte array containing the announced [transaction types]. The
 other two payload elements refer to the sizes and hashes of the announced transactions.
@@ -524,12 +435,6 @@ All three payload elements must contain an equal number of items.
 `txsizeₙ` refers to the length of the 'consensus encoding' of a typed transaction, i.e.
 the byte size of `tx-type || tx-data` for typed transactions, and the size of the
 RLP-encoded `legacy-tx` for non-typed legacy transactions.
-
-The `cells` element is a bitmap marking which cell indices can be fetched from the sending
-peer. For each bit set to one, the peer stores the cells at that index in every blob of
-all blob transactions included in the announcement. `cells` is only relevant for those
-entries that refer to blob transactions, and can be ignored when no blob transactions are
-announced in the message.
 
 The recommended soft limit for this message is 4096 items (~150 KiB).
 
@@ -556,10 +461,6 @@ This is the response to GetPooledTransactions, returning the requested transacti
 the local pool. The items in the list are transactions in the format described in the main
 Ethereum specification.
 
-For blob transactions (type 3), the blob data is elided from the response.
-
-<!-- TODO: define encoding in tx section -->
-
 The transactions must be in same order as in the request, but it is OK to skip
 transactions which are not available. This way, if the response size limit is reached,
 requesters will know which hashes to request again (everything starting from the last
@@ -576,34 +477,19 @@ pool.
 
 ### GetReceipts (0x0f)
 
-`[request-id: P, firstBlockReceiptIndex: P, [blockhash₁: B_32, blockhash₂: B_32, ...]]`
+`[request-id: P, [blockhash₁: B_32, blockhash₂: B_32, ...]]`
 
-Request the peer to return a Receipts message containing the receipt lists of the given
-block hashes. The number of blocks that can be requested in a single message may be
-subject to implementation-defined limits.
-
-`firstBlockReceiptIndex` specifies an offset into the first receipt list which is served
-by the peer. This is intended to allow requesting the next receipts from a partial list
-received earlier.
+Require peer to return a Receipts message containing the receipts of the given block
+hashes. The number of receipts that can be requested in a single message may be subject to
+implementation-defined limits.
 
 ### Receipts (0x10)
 
-`[request-id: P, lastBlockIncomplete: {0,1}, [[receipt₁, receipt₂, ...], ...]]`
+`[request-id: P, [[receipt₁, receipt₂], ...]]`
 
-This is the response to GetReceipts, providing the receipts. There should be a complete
-list of block receipts for each requested block hash, following the order of the request.
-
-Each list of block receipts must be complete, with two exceptions:
-
-- When the request has a non-zero `firstBlockReceiptIndex`, the first block receipt list
-  should start at that index and omit earlier items.
-- When the `lastBlockIncomplete` flag of the response is set to `1`, the server indicates
-  that the receipts of the last block in the response would overflow a message size of 10MB.
-  The remaining items of the last list are missing in that case, and the client can fetch
-  them using another `GetReceipts` request.
-
-If the server does not have the receipts of a certain block in its storage, it should
-end the response at that block.
+This is the response to GetReceipts, providing the requested block receipts. Each element
+in the response list corresponds to a block hash of the GetReceipts request, and must
+contain the complete list of receipts of the block.
 
 The recommended soft limit for Receipts responses is 2 MiB.
 
@@ -627,95 +513,7 @@ received updates.
   At the same time, client implementations must take care to not disconnect all syncing
   peers purely on the basis of their BlockRangeUpdate.
 
-### GetBlockAccessLists (0x12)
-
-`[request-id: P, [blockhash₁: B_32, blockhash₂: B_32, ...]]`
-
-Require peer to return a BlockAccessLists message containing the block access lists of the
-given block hashes. The number of BALs that can be requested in a single message may be
-subject to implementation-defined limits.
-
-BALs are only available for blocks after [EIP-7928] activation and within the retention
-period defined therein.
-
-### BlockAccessLists (0x13)
-
-`[request-id: P, [block-access-list₁, block-access-list₂, ...]]`
-
-This is the response to GetBlockAccessLists, providing the requested BALs. Each element
-in the response list corresponds to a block hash from the GetBlockAccessLists request.
-The RLP empty string (`0x80`) is returned for blocks where the BAL is unavailable.
-
-The BAL must be validated by computing `keccak256(rlp.encode(bal))` and comparing against
-the `block-access-list-hash` in the corresponding block header. See [Block Access List
-Encoding] for the structure of block access lists.
-
-The recommended soft limit for BlockAccessLists responses is 2 MiB.
-
-### GetCells (0x14)
-
-`[request-id: P, [txhash₁: B_32, txhash₂: B_32, ...], cells : B_16]`
-
-This message requests the peer to return cell data of the given transaction hashes.
-The `cells` element is a bitmap specifying which cell indices are requested. For each bit 
-set, the requester asks for the cell at that index from every blob of all transactions 
-specified by the list of txhashes.
-
-To manage uplink bandwidth usage, a node may rate-limit GetCells requests. The node can
-also observe whether peers respect `MIN_P` and select peers to disconnect based on that
-information.
-
-The recommended soft limit for GetCells requests is 64 hashes. The recipient may enforce an arbitrary limit on the response (size or serving time), which must not be considered a protocol violation.
-
-### Cells (0x15)
-
-`[request-id: P, [txhash₁: B_32, txhash₂: B_32, ...], [[cell₁: B_2048, cell₂: B_2048, ...], [cell₁: B_2048, cell₂: B_2048, ...], ...], cells: B_16]`
-
-This is the response to [GetCells].
-
-The list of transaction hashes identifies the transactions being answered, and the
-following list has a group of cells per transaction, in the same order. The `cells` bitmap
-specifies which cell indices are included in the response. The `cells` bitmap must be a
-subset of the corresponding request's bitmap.
-
-Peers sending invalid or not requested element must be disconnected. For example, if a
-peer sends cells that are not consistent with `cells` bitmap, it must be disconnected.
-
-For each index set in the `cells` bitmap, one cell is returned from every blob of the
-transaction at that index. Within a transaction's group, cells are listed in the order in
-which the blobs appear in the transaction, and for each blob by ascending cell index. The
-group therefore holds `len(blobs) * popcount(cells)` cells, and the cell of blob `b` at the
-`i`-th index set in the bitmap is at position `b * popcount(cells) + i`.
-
-A peer may omit entire transactions from the list, or clear indices from the `cells`
-bitmap, if they are unavailable or constrained. However, for any index set in the bitmap,
-cells for all blobs of each returned transaction at that index must be returned.
-
-A peer may respond with an empty list if none of the requested cells are available.
-
-The recommended soft limit for Cells responses is 2 MiB.
-
 ## Change Log
-
-### eth/72 ([EIP-8070], July 2026)
-
-Version 72 changed the [NewPooledTransactionHashes] message to include blob transaction
-cell custody information. New message types, [GetCells] and [Cells], were introduced to
-support cell-level blob relay.
-
-### eth/71 ([EIP-8159], June 2026)
-
-Version 71 added block-level access lists (BALs) support for the [Amsterdam fork]. The
-block header now includes a `block-access-list-hash` field containing the keccak256 hash
-of the RLP-encoded access list. Two new messages [GetBlockAccessLists] and
-[BlockAccessLists] were added to enable peer-to-peer exchange of BALs for optimized
-synchronization and parallel execution.
-
-### eth/70 ([EIP-7975], June 2025)
-
-In version 70, the [GetReceipts] and [Receipts] messages were modified to allow requesting
-partial block receipt lists. With the rising gas limit on Ethereum mainnet, the list of
-block receipts could eventually become larger than the maximum message size of RLPx.
 
 ### eth/69 ([EIP-7642], April 2025)
 
@@ -729,13 +527,6 @@ to remove the bloom filter.
 Version 68 changed the [NewPooledTransactionHashes] message to include types and sizes of
 the announced transactions. Prior to this update, the message payload was simply a list of
 hashes: `[txhash₁: B_32, txhash₂: B_32, ...]`.
-
-### eth/67 with the merge ([EIP-3675], September 2022)
-
-The PoW-to-PoS transition deprecated block propagation on the eth protocol. Since [The
-Merge], nodes should no longer send the [NewBlockHashes] and [NewBlock] messages and must
-discard them when they are received. No new wire protocol version was created for this
-change, and the message codes stay assigned.
 
 ### eth/67 with withdrawals ([EIP-4895], March 2022)
 
@@ -822,7 +613,7 @@ Version numbers below 60 were used during the Ethereum PoC development phase.
 
 [block propagation]: #block-propagation
 [state synchronization]: #state-synchronization-aka-fast-sync-snap-sync
-[snap protocol]: ./snap.md
+[snap protocol]: ../snap.md
 [Status]: #status-0x00
 [NewBlockHashes]: #newblockhashes-0x01
 [Transactions]: #transactions-0x02
@@ -837,12 +628,7 @@ Version numbers below 60 were used during the Ethereum PoC development phase.
 [GetReceipts]: #getreceipts-0x0f
 [Receipts]: #receipts-0x10
 [BlockRangeUpdate]: #blockrangeupdate-0x11
-[GetBlockAccessLists]: #getblockaccesslists-0x12
-[BlockAccessLists]: #blockaccesslists-0x13
-[Block Access List Encoding]: #block-access-list-encoding
-[GetCells]: #getcells-0x14
-[Cells]: #cells-0x15
-[RLPx]: ../rlpx.md
+[RLPx]: ../../transport/rlpx.md
 [EIP-155]: https://eips.ethereum.org/EIPS/eip-155
 [EIP-1559]: https://eips.ethereum.org/EIPS/eip-1559
 [EIP-2124]: https://eips.ethereum.org/EIPS/eip-2124
@@ -852,22 +638,15 @@ Version numbers below 60 were used during the Ethereum PoC development phase.
 [EIP-2718]: https://eips.ethereum.org/EIPS/eip-2718
 [transaction types]: https://eips.ethereum.org/EIPS/eip-2718
 [EIP-2976]: https://eips.ethereum.org/EIPS/eip-2976
-[EIP-3675]: https://eips.ethereum.org/EIPS/eip-3675
 [EIP-4788]: https://eips.ethereum.org/EIPS/eip-4788
 [EIP-4895]: https://eips.ethereum.org/EIPS/eip-4895
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844
 [EIP-4938]: https://eips.ethereum.org/EIPS/eip-4938
 [EIP-5793]: https://eips.ethereum.org/EIPS/eip-5793
-[EIP-7594]: https://eips.ethereum.org/EIPS/eip-7594
 [EIP-7642]: https://eips.ethereum.org/EIPS/eip-7642
 [EIP-7685]: https://eips.ethereum.org/EIPS/eip-7685
-[EIP-7928]: https://eips.ethereum.org/EIPS/eip-7928
-[EIP-7975]: https://eips.ethereum.org/EIPS/eip-7975
-[EIP-8070]: https://eips.ethereum.org/EIPS/eip-8070
-[EIP-8159]: https://eips.ethereum.org/EIPS/eip-8159
 [The Merge]: https://eips.ethereum.org/EIPS/eip-3675
-[London hard fork]: https://github.com/ethereum/execution-specs/blob/8dbde99b132ff8d8fcc9cfb015a9947ccc8b12d6/network-upgrades/mainnet-upgrades/london.md
-[Shanghai fork]: https://github.com/ethereum/execution-specs/blob/8dbde99b132ff8d8fcc9cfb015a9947ccc8b12d6/network-upgrades/mainnet-upgrades/shanghai.md
-[Cancun fork]: https://github.com/ethereum/execution-specs/blob/8dbde99b132ff8d8fcc9cfb015a9947ccc8b12d6/network-upgrades/mainnet-upgrades/cancun.md
-[Amsterdam fork]: https://eips.ethereum.org/EIPS/eip-7773
+[London hard fork]: https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/london.md
+[Shanghai fork]: https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/shanghai.md
+[Cancun fork]: https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/cancun.md
 [Yellow Paper]: https://ethereum.github.io/yellowpaper/paper.pdf
