@@ -1,92 +1,66 @@
-<p align="center"><img src="etherdog.png"></p>
+<p align="center"><img src="img/etherdog.png"></p>
 
 This repository contains specifications for the peer-to-peer networking protocols used by
 Ethereum. The issue tracker here is for discussions of protocol changes. It's also OK to
 open an issue if you just have a question.
 
 Protocol level security issues are valuable! Please report serious issues responsibly
-through the [Ethereum Foundation Bounty Program].
+through the [Ethereum Foundation Bounty Program](https://bounty.ethereum.org).
 
-We have several specifications for low-level protocols:
+## Specifications
 
-- [Ethereum Node Records]
-- [DNS Node Lists]
-- [Node Discovery Protocol v4]
-- [Node Discovery Protocol v5]
-- [RLPx protocol]
+There are multiple layers of specification, from the basic transport and discovery up to
+the application-level protocols for consensus and execution.
 
-The repository also contains specifications of many RLPx-based application-level protocols:
+### Transport
 
-- [Ethereum Wire Protocol] (eth/70)
-- [Ethereum Snapshot Protocol] (snap/2)
-- [Light Ethereum Subprotocol] (les/4)
-- [Parity Light Protocol] (pip/1)
-- [Ethereum Witness Protocol] (wit/0)
+- [libp2p](./transport/libp2p.md) -- the transport of the consensus layer.
+- [RLPx](./transport/rlpx.md) -- the legacy transport of the execution layer.
 
-### The Mission
+### Discovery
 
-devp2p is a set of network protocols which form the Ethereum peer-to-peer network.
-'Ethereum network' is meant in a broad sense, i.e. devp2p isn't specific to a particular
-blockchain, but should serve the needs of any networked application associated with the
-Ethereum umbrella.
+- [Ethereum Node Records](./discovery/enr.md) -- the node descriptor format.
+- [Discovery v5](./discovery/discv5/discv5.md)
+- [Discovery v4](./discovery/discv4/discv4.md) -- the legacy discovery protocol of the execution layer.
+- [DNS node lists](./discovery/dnsdisc.md)
 
-We aim for an integrated system of orthogonal parts, implemented in multiple programming
-environments. The system provides discovery of other participants throughout the Internet
-as well as secure communication with those participants.
+### Execution Layer
 
-The network protocols in devp2p should be easy to implement from scratch given only the
-specification, and must work within the limits of a consumer-grade Internet connection. We
-usually design protocols in a 'specification first' approach, but any specification
-proposed must be accompanied by a working prototype or implementable within reasonable
-time.
+- [eth Protocol](./execution/eth.md)
+- [snap Protocol](./execution/snap.md)
 
-### Relationship with libp2p
+### Consensus Layer
 
-The [libp2p] project was started at about the same time as devp2p and seeks to be a
-collection of modules for assembling a peer-to-peer network from modular components.
-Questions about the relationship between devp2p and libp2p come up rather often.
+- [Beacon Chain Networking](./consensus/beacon.md)
 
-It's hard to compare the two projects because they have different scope and are designed
-with different goals in mind. devp2p is an integrated system definition that wants to
-serve Ethereum's needs well (although it may be a good fit for other applications, too)
-while libp2p is a collection of programming library parts serving no single application in
-particular.
+## Specification File Versioning
 
-That said, both projects are very similar in spirit and devp2p is slowly adopting parts of
-libp2p as they mature.
+The links above point to the most recent version of each spec. As a general rule, the
+'current' version of the spec is available in a Markdown file where the filename's
+basename identifies the protocol, i.e. `beacon.md`.
 
-### Implementations
+Previous versions of each spec are stored as versioned files in the `archive/`
+subdirectory next to the main spec document. For example, the most recent version of the
+execution-layer `eth` protocol is in `execution/eth.md`, and prior versions are in
+`execution/archive/eth.63.md`, `execution/archive/eth.64.md`, etc.
 
-devp2p is part of most Ethereum clients. Implementations include:
+Future versions of each spec may also exist in the repository, in the `draft/`
+subdirectory next to the main spec document:
 
-- C#: Nethermind <https://github.com/NethermindEth/nethermind>
-- C++: Aleth <https://github.com/ethereum/aleth>
-- C: Breadwallet <https://github.com/breadwallet/breadwallet-core>
-- Elixir: Exthereum <https://github.com/exthereum/ex_wire>
-- Go: go-ethereum/geth <https://github.com/ethereum/go-ethereum>
-- Java: Tuweni RLPx library <https://github.com/apache/incubator-tuweni/tree/master/rlpx>
-- Java: Besu <https://github.com/hyperledger/besu>
-- JavaScript: EthereumJS <https://github.com/ethereumjs/ethereumjs-devp2p>
-- Kotlin: Tuweni Discovery library <https://github.com/apache/incubator-tuweni/tree/master/devp2p>
-- Nim: Nimbus nim-eth <https://github.com/status-im/nim-eth>
-- Python: Trinity <https://github.com/ethereum/trinity>
-- Ruby: Ciri <https://github.com/ciri-ethereum/ciri>
-- Ruby: ruby-devp2p <https://github.com/cryptape/ruby-devp2p>
-- Rust: rust-devp2p <https://github.com/rust-ethereum/devp2p>
-- Rust: openethereum <https://github.com/openethereum/openethereum>
-- Rust: reth <https://github.com/paradigmxyz/reth>
+- If a spec update is proposed via an EIP, the future spec file has `.eipXXXX` appended to
+  its basename.
+- For working drafts which do not have an associated EIP, or protocols which are not
+  tracked by the EIP process, the future spec file has `.draftYY-TITLE` appended to its
+  basename, where `YY` is the future spec version number and `TITLE` is an arbitrary
+  identifier for the proposal.
 
-WireShark dissectors are available here: <https://github.com/ConsenSys/ethereum-dissectors>
+## Specification Metadata
 
-[Ethereum Foundation Bounty Program]: https://bounty.ethereum.org
-[Ethereum Wire Protocol]: ./caps/eth.md
-[Ethereum Snapshot Protocol]: ./caps/snap.md
-[Light Ethereum Subprotocol]: ./caps/les.md
-[Ethereum Witness Protocol]: ./caps/wit.md
-[Ethereum Node Records]: ./enr.md
-[DNS Node Lists]: ./dnsdisc.md
-[Node Discovery Protocol v4]: ./discv4.md
-[Node Discovery Protocol v5]: ./discv5/discv5.md
-[Parity Light Protocol]: ./caps/pip.md
-[RLPx protocol]: ./rlpx.md
-[libp2p]: https://libp2p.io
+Specifications have metadata attributes defined in Markdown front matter. The following
+attributes are commonly used:
+
+| Attribute | Values                             | Usage                                           |
+|-----------|------------------------------------|-------------------------------------------------|
+| `status`  | `legacy`, `stable`, `experimental` | reflects the stability/current-ness of the spec |
+| `fork`    | Ethereum mainnet fork name         | for specs that require a blockchain fork        |
+
