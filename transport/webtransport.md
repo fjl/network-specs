@@ -1,7 +1,7 @@
-# ethp2p QUIC transport
+# WebTransport
 
 This document specifies a QUIC-based protocol that nodes on the execution layer
-implement to enable connectivity from browsers, and between each other.
+implement to enable connectivity from browsers.
 
 ## Connection Setup
 
@@ -64,7 +64,6 @@ Thus, the first `handshake` message sent by the server on the first stream is
 
     handshake = [cap₁, cap₂, ..., capₙ]
 
-
 ## Connection Termination
 
 Currently connection termination protocol is defined only for the browser connections. To
@@ -82,9 +81,9 @@ After the initial establishment of sub-protocol streams, the selected protocols 
 communicate over the streams freely. The encoding of sub-protocol messages is generally
 left unspecified, but see below for the encoding used by legacy devp2p protocols.
 
-### Devp2p Protocol Messaging
+### Protocol Messaging
 
-For devp2p protocols such as `eth`, `snap`, all messages use a framed encoding.
+For application protocols such as `webtx`, all messages use a framed encoding.
 
     frame = msg-id || frame-size || snappyCompress(msg-data)
 
