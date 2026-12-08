@@ -14,8 +14,9 @@ the application-level protocols for consensus and execution.
 
 ### Transport
 
-- [libp2p](./transport/libp2p.md) -- the transport of the consensus layer.
 - [RLPx](./transport/rlpx.md) -- the legacy transport of the execution layer.
+- [libp2p](./transport/libp2p.md) -- the transport of the consensus layer.
+- [WebTransport](./transport/webtransport.md) -- for browsers
 
 ### Discovery
 
@@ -28,6 +29,7 @@ the application-level protocols for consensus and execution.
 
 - [eth Protocol](./execution/eth.md)
 - [snap Protocol](./execution/snap.md)
+- [webtx Protocol](./execution/webtx.md)
 
 ### Consensus Layer
 
