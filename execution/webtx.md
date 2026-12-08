@@ -29,8 +29,6 @@ After processing the submission, the node sends [TxResult] and terminates the se
 termination follows the procedure described in [QUIC] transport, which ensures the result
 actually reaches the browser before the session is closed.
 
-browser terminates session
-
 ## Transaction Validation
 
 Submitted transactions use the encoding described in [Transaction Encoding and Validity]
