@@ -4,30 +4,32 @@
 browsers to submit signed transactions directly to an Ethereum node. The current protocol
 version is **webtx/1**.
 
+This protocol is specifically designed to run on top of [WebTransport].
+
 ## Transaction submission
 
 Today, browsers have no way to submit a transaction into the execution layer network
-except by using a JSON-RPC provider. `webtx` is the protocol which uses WebTransport to
-allow browsers to connect to nodes.
+except by using a JSON-RPC provider. This protocol is a purpose-built solution to this
+problem. It does not provide any chain- or state-reading capabilities.
 
-For now a session is expected to proceed as below:
+A `webtx` session proceeds as follows:
 
+0. The browser connects to a node using [WebTransport] and negotiates `webtx`.
 1. The browser sends a [TxSubmit] message containing one or more transactions.
 2. The node adds the transactions to its local pool and replies with [TxResult].
 3. The connection is closed.
 
-Transactions accepted into the pool are relayed to other peers using the regular
+Transactions accepted by the node are expected to be relayed to other peers using the
 transaction exchange mechanism of the [eth] protocol.
 
 ## Session Lifecycle
 
 After the capability exchange, the browser must send a [TxSubmit] message within 10
-seconds. If there is no message arrives in this time period, the node can close the
-connection.
+seconds. If no message arrives in this time period, the node can close the connection.
 
 After processing the submission, the node sends [TxResult] and terminates the session. The
-termination follows the procedure described in [QUIC] transport, which ensures the result
-actually reaches the browser before the session is closed.
+termination follows the procedure described for the underlying [WebTransport] protocol,
+which ensures the result actually reaches the browser before the session is closed.
 
 ## Transaction Validation
 
@@ -42,20 +44,21 @@ from an `eth` peer, and adds it to its local pool if valid. The outcome is repor
 to the browser as a result code for each transaction. Implementations should map their
 internal errors to these codes as closely as possible.
 
-| Code | Name              | Meaning                                                      |
-|------|-------------------|--------------------------------------------------------------|
-| 0    | OK                | Transaction was accepted into the pool.                      |
-| 1    | AlreadyKnown      | Transaction is already in the pool.                          |
-| 2    | InvalidNonce      | Nonce is too low or too high.                                |
-| 3    | InvalidFee        | Fee fields are invalid, or the replacement is underpriced.   |
-| 4    | GasPriceTooLow    | Tip is below the minimum accepted by the node.               |
-| 5    | InsufficientFunds | Sender balance does not cover value and fees.                |
-| 6    | InvalidGasLimit   | Gas limit is too low (e.g. below intrinsic gas) or too high. |
-| 7    | PoolError         | Rejected due to the local pool state.                        |
-| 8    | InvalidTx         | Any other error.                                             |
+| Code | Name              | Meaning                                                     |
+|------|-------------------|-------------------------------------------------------------|
+| 0    | OK                | Transaction was accepted into the pool                      |
+| 1    | AlreadyKnown      | Transaction is already in the pool                          |
+| 2    | InvalidNonce      | Nonce is too low or too high                                |
+| 3    | InvalidFee        | Fee fields are invalid, or the replacement is underpriced   |
+| 4    | GasPriceTooLow    | Tip is below the minimum accepted by the node               |
+| 5    | InsufficientFunds | Sender balance does not cover value and fees                |
+| 6    | InvalidGasLimit   | Gas limit is too low (e.g. below intrinsic gas) or too high |
+| 7    | PoolError         | Rejected due to the local pool state                        |
+| 8    | InvalidTx         | Any other error                                             |
 
 Implementations may penalize browsers that submit invalid transactions (i.e. any result
-other than OK or PoolError), for example by refusing their connections for some time.
+other than OK or PoolError), for example by refusing another connection for a certain
+time.
 
 ## Protocol Messages
 
@@ -82,15 +85,10 @@ This message reports the outcome of a [TxSubmit] message. The response contains 
 for each submitted transaction, in the same order as the transactions appeared in
 [TxSubmit]. Each entry is a result code (see [Transaction Validation]).
 
-## Change Log
 
-### webtx/1 (November 2026)
-
-Version 1 was the introduction of the browser transaction submission protocol.
-
+[WebTransport]: ../transport/webtransport.md
 [TxSubmit]: #txsubmit-0x00
-[TxResult]: #txresult-0x01 
-[Transaction Validation]: #transaction-validation 
-[QUIC]: ../transport/quic.md
-[eth]: ./eth.md 
+[TxResult]: #txresult-0x01
+[Transaction Validation]: #transaction-validation
+[eth]: ./eth.md
 [Transaction Encoding and Validity]: ./eth.md#transaction-encoding-and-validity
