@@ -1,10 +1,8 @@
 # Browser Transaction Submission Protocol (webtx)
 
-`webtx` is a protocol runs on browser connections of the [QUIC] transport that allows
-browsers to submit signed transactions directly to an Ethereum node. The current protocol
-version is **webtx/1**.
-
-This protocol is specifically designed to run on top of [WebTransport].
+`webtx` is a protocol runs on browser connections of the [WebTransport] transport that
+allows browsers to submit signed transactions directly to an Ethereum node. The current
+protocol version is **webtx/1**.
 
 ## Transaction submission
 
